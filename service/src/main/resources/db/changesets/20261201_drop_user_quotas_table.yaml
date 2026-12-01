@@ -1,0 +1,8 @@
+databaseChangeLog:
+  - changeSet:
+      id: drop-user-quotas-table
+      author: sshah
+      comment: Drop the legacy user_quotas table now that quotas are tracked in quota_allocations.
+      changes:
+        - dropTable:
+            tableName: user_quotas
