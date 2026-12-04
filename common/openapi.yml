@@ -51,6 +51,46 @@ paths:
         500:
           $ref: '#/components/responses/ServerError'
 
+  /api/admin/v1/pause:
+    get:
+      summary: Get the current paused state of Teaspoons and the time it was last updated.
+      tags: [ admin ]
+      operationId: getPauseState
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPauseStateResponse'
+        403:
+          $ref: '#/components/responses/PermissionDenied'
+        500:
+          $ref: '#/components/responses/ServerError'
+    patch:
+      summary: Update the paused state of Teaspoons to true or false.
+      tags: [ admin ]
+      operationId: updatePauseState
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePauseStateRequestBody'
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPauseStateResponse'
+        400:
+          $ref: '#/components/responses/BadRequest'
+        403:
+          $ref: '#/components/responses/PermissionDenied'
+        500:
+          $ref: '#/components/responses/ServerError'
+
   /api/admin/v3/quotas/{pipelineName}/{userEmail}:
     parameters:
       - $ref: '#/components/parameters/PipelineName'
@@ -804,6 +844,20 @@ components:
           items:
             $ref: '#/components/schemas/QuotaAllocation'
 
+    AdminPauseStateResponse:
+      description: |
+        Current paused state of Teaspoons and the time it was last updated.
+      type: object
+      required: [ paused, updated ]
+      properties:
+        paused:
+          type: boolean
+          description: Whether Teaspoons is currently paused.
+        updated:
+          type: string
+          format: string
+          description: The time the paused state was last updated.
+
     AdminPipeline:
       description: |
         Object containing the pipeline identifier, version, display name, description, and control workspace information for a Pipeline.
@@ -1540,6 +1594,16 @@ components:
       properties:
         destinationGcsPath:
             type: string
+
+    UpdatePauseStateRequestBody:
+      description: |
+        json object containing the paused state to set for Teaspoons
+      type: object
+      required: [ paused ]
+      properties:
+        paused:
+          type: boolean
+          description: true to pause Teaspoons, false to resume it.
 
     UpdatePipelineRequestBody:
       description: |
