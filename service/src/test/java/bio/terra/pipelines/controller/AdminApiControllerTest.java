@@ -23,11 +23,13 @@ import bio.terra.pipelines.common.utils.PipelinesEnum;
 import bio.terra.pipelines.common.utils.QuotaAllocationSourceEnum;
 import bio.terra.pipelines.common.utils.QuotaAllocationStatusEnum;
 import bio.terra.pipelines.db.entities.QuotaAllocation;
+import bio.terra.pipelines.db.entities.ServiceState;
 import bio.terra.pipelines.dependencies.sam.SamService;
 import bio.terra.pipelines.generated.model.*;
 import bio.terra.pipelines.model.Pipeline;
 import bio.terra.pipelines.model.UserQuotaTotals;
 import bio.terra.pipelines.notifications.NotificationService;
+import bio.terra.pipelines.service.PauseService;
 import bio.terra.pipelines.service.PipelinesService;
 import bio.terra.pipelines.service.QuotasService;
 import bio.terra.pipelines.testutils.MockMvcUtils;
@@ -46,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -64,6 +67,7 @@ class AdminApiControllerTest {
   @MockitoBean SamConfiguration samConfiguration;
   @MockitoBean SamService samServiceMock;
   @MockitoBean NotificationService notificationService;
+  @MockitoBean PauseService pauseServiceMock;
 
   @Autowired private MockMvc mockMvc;
   private final SamUser testUser = MockMvcUtils.TEST_SAM_USER;
@@ -317,6 +321,99 @@ class AdminApiControllerTest {
                     PipelinesEnum.ARRAY_IMPUTATION.getLowerCaseValue(),
                     TestUtils.TEST_PIPELINE_VERSION_1)))
         .andExpect(status().isForbidden());
+  }
+
+  @Nested
+  @DisplayName("getPauseState tests")
+  class GetPauseStateTests {
+
+    @Test
+    void getPauseStateOk() throws Exception {
+      Instant updated = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+      when(pauseServiceMock.getServiceState()).thenReturn(createTestServiceState(true, updated));
+
+      MvcResult result =
+          mockMvc
+              .perform(get("/api/admin/v1/pause"))
+              .andExpect(status().isOk())
+              .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+              .andReturn();
+
+      ApiAdminPauseStateResponse response =
+          new ObjectMapper()
+              .readValue(
+                  result.getResponse().getContentAsString(), ApiAdminPauseStateResponse.class);
+
+      assertTrue(response.isPaused());
+      assertEquals(updated.toString(), response.getUpdated());
+    }
+
+    @Test
+    void getPauseStateNotAdminUser() throws Exception {
+      doThrow(new ForbiddenException("mock error")).when(samServiceMock).checkAdminAuthz(testUser);
+
+      mockMvc.perform(get("/api/admin/v1/pause")).andExpect(status().isForbidden());
+
+      verifyNoInteractions(pauseServiceMock);
+    }
+  }
+
+  @Nested
+  @DisplayName("updatePauseState tests")
+  class UpdatePauseStateTests {
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void updatePauseStateOk(boolean paused) throws Exception {
+      Instant updated = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+      when(pauseServiceMock.setPaused(paused)).thenReturn(createTestServiceState(paused, updated));
+
+      MvcResult result =
+          mockMvc
+              .perform(
+                  patch("/api/admin/v1/pause")
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(String.format("{\"paused\": %s}", paused)))
+              .andExpect(status().isOk())
+              .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+              .andReturn();
+
+      ApiAdminPauseStateResponse response =
+          new ObjectMapper()
+              .readValue(
+                  result.getResponse().getContentAsString(), ApiAdminPauseStateResponse.class);
+
+      assertEquals(paused, response.isPaused());
+      assertEquals(updated.toString(), response.getUpdated());
+      verify(pauseServiceMock).setPaused(paused);
+    }
+
+    @Test
+    void updatePauseStateNotAdminUser() throws Exception {
+      doThrow(new ForbiddenException("mock error")).when(samServiceMock).checkAdminAuthz(testUser);
+
+      mockMvc
+          .perform(
+              patch("/api/admin/v1/pause")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"paused\": true}"))
+          .andExpect(status().isForbidden());
+
+      verifyNoInteractions(pauseServiceMock);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"paused\": null}", "{\"paused\": \"notABoolean\"}"})
+    void updatePauseStateInvalidBody(String requestBody) throws Exception {
+      mockMvc
+          .perform(
+              patch("/api/admin/v1/pause")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(requestBody))
+          .andExpect(status().isBadRequest());
+
+      verifyNoInteractions(pauseServiceMock);
+    }
   }
 
   @Nested
@@ -1174,5 +1271,12 @@ class AdminApiControllerTest {
     allocation.setCreated(Instant.now());
     allocation.setUpdated(Instant.now());
     return allocation;
+  }
+
+  private ServiceState createTestServiceState(boolean paused, Instant updated) {
+    ServiceState serviceState = new ServiceState();
+    serviceState.setPaused(paused);
+    serviceState.setUpdated(updated);
+    return serviceState;
   }
 }

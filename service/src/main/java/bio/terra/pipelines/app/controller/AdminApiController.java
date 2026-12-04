@@ -7,12 +7,14 @@ import bio.terra.pipelines.app.configuration.external.SamConfiguration;
 import bio.terra.pipelines.common.utils.PipelinesEnum;
 import bio.terra.pipelines.common.utils.QuotaAllocationSourceEnum;
 import bio.terra.pipelines.db.entities.QuotaAllocation;
+import bio.terra.pipelines.db.entities.ServiceState;
 import bio.terra.pipelines.dependencies.sam.SamService;
 import bio.terra.pipelines.generated.api.AdminApi;
 import bio.terra.pipelines.generated.model.*;
 import bio.terra.pipelines.model.Pipeline;
 import bio.terra.pipelines.model.UserQuotaTotals;
 import bio.terra.pipelines.notifications.NotificationService;
+import bio.terra.pipelines.service.PauseService;
 import bio.terra.pipelines.service.PipelinesService;
 import bio.terra.pipelines.service.QuotasService;
 import io.swagger.annotations.Api;
@@ -36,6 +38,7 @@ public class AdminApiController implements AdminApi {
   private final SamService samService;
   private final QuotasService quotasService;
   private final NotificationService notificationService;
+  private final PauseService pauseService;
 
   @Autowired
   public AdminApiController(
@@ -45,7 +48,8 @@ public class AdminApiController implements AdminApi {
       PipelinesService pipelinesService,
       SamService samService,
       QuotasService quotasService,
-      NotificationService notificationService) {
+      NotificationService notificationService,
+      PauseService pauseService) {
     this.samConfiguration = samConfiguration;
     this.samUserFactory = samUserFactory;
     this.request = request;
@@ -53,6 +57,7 @@ public class AdminApiController implements AdminApi {
     this.samService = samService;
     this.quotasService = quotasService;
     this.notificationService = notificationService;
+    this.pauseService = pauseService;
   }
 
   private static final Logger logger = LoggerFactory.getLogger(AdminApiController.class);
@@ -96,9 +101,39 @@ public class AdminApiController implements AdminApi {
   }
 
   @Override
+  public ResponseEntity<ApiAdminPauseStateResponse> getPauseState() {
+    // check if caller is an admin
+    final SamUser authedUser = getAuthenticatedInfo();
+    samService.checkAdminAuthz(authedUser);
+
+    ServiceState serviceState = pauseService.getServiceState();
+
+    return new ResponseEntity<>(
+        serviceStateToApiAdminPauseStateResponse(serviceState), HttpStatus.OK);
+  }
+
+  @Override
+  public ResponseEntity<ApiAdminPauseStateResponse> updatePauseState(
+      ApiUpdatePauseStateRequestBody body) {
+    // check if caller is an admin
+    final SamUser authedUser = getAuthenticatedInfo();
+    samService.checkAdminAuthz(authedUser);
+
+    Boolean paused = body.isPaused();
+    if (paused == null) {
+      throw new BadRequestException("paused must be specified");
+    }
+
+    ServiceState updatedState = pauseService.setPaused(paused);
+
+    return new ResponseEntity<>(
+        serviceStateToApiAdminPauseStateResponse(updatedState), HttpStatus.OK);
+  }
+
+  @Override
   public ResponseEntity<ApiAdminGetQuotaResponseV3> getQuotaForPipelineAndUserV3(
       String pipelineName, String userEmail) {
-    // check if user is an admin
+    // check if caller is an admin
     final SamUser authedUser = getAuthenticatedInfo();
     samService.checkAdminAuthz(authedUser);
 
@@ -248,6 +283,19 @@ public class AdminApiController implements AdminApi {
         .workspaceGoogleProject(pipeline.getWorkspaceGoogleProject())
         .toolVersion(pipeline.getToolVersion())
         .updated(pipeline.getUpdated().toString());
+  }
+
+  /**
+   * Convert a ServiceState object to an ApiAdminPauseStateResponse object.
+   *
+   * @param serviceState The ServiceState object to convert.
+   * @return An ApiAdminPauseStateResponse object representing the same pause state information.
+   */
+  public ApiAdminPauseStateResponse serviceStateToApiAdminPauseStateResponse(
+      ServiceState serviceState) {
+    return new ApiAdminPauseStateResponse()
+        .paused(serviceState.isPaused())
+        .updated(serviceState.getUpdated().toString());
   }
 
   /**
