@@ -5,7 +5,6 @@ import bio.terra.pipelines.db.entities.ServiceState;
 import bio.terra.pipelines.db.repositories.ServiceStateRepository;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.google.common.annotations.VisibleForTesting;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,12 +47,6 @@ public class PauseService {
     return pausedStateCache.get(ServiceState.SINGLETON_ID, id -> getServiceState().isPaused());
   }
 
-  /** Clears the cached paused state. Tests use this so state doesn't leak between test methods. */
-  @VisibleForTesting
-  void invalidateCache() {
-    pausedStateCache.invalidateAll();
-  }
-
   public void pauseService() {
     setPaused(true);
   }
@@ -73,7 +66,7 @@ public class PauseService {
         previousPaused);
 
     // invalidate the cache to refresh the paused state on next read
-    pausedStateCache.invalidate(ServiceState.SINGLETON_ID);
+    invalidateCache();
 
     return updatedState;
   }
@@ -85,5 +78,10 @@ public class PauseService {
   public ServiceState getServiceState() {
     // if the row is missing, default to unpaused (saving it will insert the row)
     return serviceStateRepository.findById(ServiceState.SINGLETON_ID).orElseGet(ServiceState::new);
+  }
+
+  /** Clears the cached paused state so the next {@link #isPaused()} call re-reads the db. */
+  void invalidateCache() {
+    pausedStateCache.invalidate(ServiceState.SINGLETON_ID);
   }
 }
