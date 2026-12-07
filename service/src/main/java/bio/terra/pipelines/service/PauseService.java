@@ -33,14 +33,20 @@ public class PauseService {
     setPaused(false);
   }
 
-  private void setPaused(boolean paused) {
+  public ServiceState setPaused(boolean paused) {
     ServiceState state = getServiceState();
+    boolean previousPaused = state.isPaused();
     state.setPaused(paused);
-    serviceStateRepository.save(state);
-    logger.info("Teaspoons service paused state set to {}", paused);
+    ServiceState updatedState = serviceStateRepository.save(state);
+    logger.info(
+        "Teaspoons service paused state set to {} (was {})",
+        updatedState.isPaused(),
+        previousPaused);
+
+    return updatedState;
   }
 
-  private ServiceState getServiceState() {
+  public ServiceState getServiceState() {
     // if the row is missing, default to unpaused (saving it will insert the row)
     return serviceStateRepository.findById(ServiceState.SINGLETON_ID).orElseGet(ServiceState::new);
   }
