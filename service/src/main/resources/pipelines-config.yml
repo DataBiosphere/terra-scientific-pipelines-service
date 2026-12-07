@@ -54,7 +54,7 @@ configurations:
           minQuotaConsumed: 500
           maxQuotaConsumed: 10000
         "3":
-          minQuotaConsumed: 500
+          minQuotaConsumed: 250
           maxQuotaConsumed: 70000
     lowPassImputation:
       defaultQuota: 300
