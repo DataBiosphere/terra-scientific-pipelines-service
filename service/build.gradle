@@ -129,6 +129,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
+    // in-memory caching (version managed by the Spring Boot BOM)
+    implementation 'com.github.ben-manes.caffeine:caffeine'
+
     // OpenTelemetry @WithSpan annotations:
     implementation 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:2.34.0'
 
