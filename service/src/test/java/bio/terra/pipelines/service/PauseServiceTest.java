@@ -153,7 +153,7 @@ class PauseServiceTest extends BaseEmbeddedDbTest {
     assertFalse(pauseService.isPaused());
 
     // simulates another pod pausing the service
-    setPausedInDbDirectly();
+    setPausedInDbDirectlyForTests();
 
     // db now says paused, but this pod still serves the cached false until the TTL expires
     assertFalse(pauseService.isPaused());
@@ -217,7 +217,7 @@ class PauseServiceTest extends BaseEmbeddedDbTest {
   void getServiceStateIsNotCached() {
     assertFalse(pauseService.isPaused());
 
-    setPausedInDbDirectly();
+    setPausedInDbDirectlyForTests();
 
     // getServiceState reads the db directly
     assertTrue(pauseService.getServiceState().isPaused());
@@ -226,7 +226,7 @@ class PauseServiceTest extends BaseEmbeddedDbTest {
 
   // simulates another pod changing the paused state in the database, bypassing the PauseService
   // cache
-  private void setPausedInDbDirectly() {
+  private void setPausedInDbDirectlyForTests() {
     ServiceState state = serviceStateRepository.findById(ServiceState.SINGLETON_ID).get();
     state.setPaused(true);
     serviceStateRepository.save(state);
