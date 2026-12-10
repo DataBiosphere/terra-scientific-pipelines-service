@@ -41,6 +41,14 @@ workflow GatkConcordanceValidation {
     Float batch_size_float = batch_size
     Int num_sample_batches = ceil(EvalVcfSamples.sample_count / batch_size_float)
 
+    # Cromwell runs the scatter over chromosomes, nested in the scatter over sample batches, as a sub-workflow, and
+    # it cannot pass an unset optional workflow input into it ("Failed to lookup input value for required input
+    # n_bins"). These lists are always defined (empty when the input is unset), so they can be passed in; the
+    # optional values are rebuilt from them inside the inner scatter.
+    Array[Int] n_bins_list = select_all([n_bins])
+    Array[File] sample_mapping_list = select_all([sample_mapping])
+    Array[Float] right_edge_first_bin_list = select_all([right_edge_first_bin])
+
     scatter (batch_index in range(num_sample_batches)) {
         Int batch_start_field = (batch_index * batch_size) + 10
         Int batch_end_field = if (((batch_index + 1) * batch_size) >= EvalVcfSamples.sample_count) then EvalVcfSamples.sample_count + 9 else (((batch_index + 1) * batch_size) + 9)
@@ -57,6 +65,56 @@ workflow GatkConcordanceValidation {
 
         File batch_eval_vcf = select_first([SelectEvalVcfBatch.output_vcf, eval_vcf])
         File batch_eval_vcf_index = select_first([SelectEvalVcfBatch.output_vcf_index, eval_vcf_index])
+
+        if (run_chromosomes) {
+            scatter(chr in chromosomes) {
+                # "chrX:2781480-5000000" -> "chrX_2781480_5000000", for file names
+                String chr_label = sub(chr, "[:-]", "_")
+
+                # Rebuild the three optional inputs here from the always-defined lists declared above.
+                if (length(n_bins_list) > 0) {
+                    Int n_bins_chr = n_bins_list[0]
+                }
+                if (length(sample_mapping_list) > 0) {
+                    File sample_mapping_chr = sample_mapping_list[0]
+                }
+                if (length(right_edge_first_bin_list) > 0) {
+                    Float right_edge_first_bin_chr = right_edge_first_bin_list[0]
+                }
+
+                call PearsonCorrelationByAF as PearsonByAF_chr_batch {
+                    input:
+                        evalVcf = batch_eval_vcf,
+                        evalVcfIndex = batch_eval_vcf_index,
+                        af_resource = af_annotation_vcf,
+                        af_resource_index = af_annotation_vcf_index,
+                        sample_to_ancestry_af_annotation = sample_to_ancestry_af_annotation,
+                        truthVcf = truth_vcf,
+                        truthVcfIndex = truth_vcf_index,
+                        intervals = chr,
+                        output_basename = output_basename + "." + chr_label + ".sample_batch_" + batch_index,
+                        n_bins = n_bins_chr,
+                        sample_mapping = sample_mapping_chr,
+                        right_edge_first_bin = right_edge_first_bin_chr,
+                        output_gp_calibration = output_gp_calibration,
+                        preemptible = preemptible
+                }
+
+                call AddConstantColumn as AddConstantColumn_chr_batch {
+                    input:
+                        input_tsv = PearsonByAF_chr_batch.correlations,
+                        constant_value = chr,
+                        column_name = "CHROMOSOME",
+                        output_filename = output_basename + "." + chr_label + ".sample_batch_" + batch_index + ".correlations"
+                }
+            }
+            call ConcatenateTsvs as ConcatenateChrSpecificCorrelationTsvs_batch {
+                input:
+                    input_tsvs = AddConstantColumn_chr_batch.output_file,
+                    output_filename = output_basename + ".chr_specific_correlations.sample_batch_" + batch_index,
+                    preemptible = preemptible
+            }
+        }
 
         if (run_full_genome) {
             call PearsonCorrelationByAF as PearsonByAF_WholeGenome_batch {
@@ -86,51 +144,10 @@ workflow GatkConcordanceValidation {
         }
     }
 
-    # One flat scatter over every (sample batch, interval) pair, in place of a scatter over intervals nested inside
-    # the scatter over batches. Cromwell runs a scatter nested in a scatter as a sub-workflow, and an optional
-    # workflow input that was left unset (n_bins, right_edge_first_bin, sample_mapping) cannot be passed into it:
-    # the run fails with "Failed to lookup input value for required input n_bins".
-    Array[Pair[Int, String]] batch_chr_pairs = cross(range(num_sample_batches), chromosomes)
-
-    scatter (batch_chr in batch_chr_pairs) {
-        if (run_chromosomes) {
-            Int pair_batch_index = batch_chr.left
-            String chr = batch_chr.right
-            # "chrX:2781480-5000000" -> "chrX_2781480_5000000", for file names
-            String chr_label = sub(chr, "[:-]", "_")
-
-            call PearsonCorrelationByAF as PearsonByAF_chr_batch {
-                input:
-                    evalVcf = batch_eval_vcf[pair_batch_index],
-                    evalVcfIndex = batch_eval_vcf_index[pair_batch_index],
-                    af_resource = af_annotation_vcf,
-                    af_resource_index = af_annotation_vcf_index,
-                    sample_to_ancestry_af_annotation = sample_to_ancestry_af_annotation,
-                    truthVcf = truth_vcf,
-                    truthVcfIndex = truth_vcf_index,
-                    intervals = chr,
-                    output_basename = output_basename + "." + chr_label + ".sample_batch_" + pair_batch_index,
-                    n_bins = n_bins,
-                    sample_mapping = sample_mapping,
-                    right_edge_first_bin = right_edge_first_bin,
-                    output_gp_calibration = output_gp_calibration,
-                    preemptible = preemptible
-            }
-
-            call AddConstantColumn as AddConstantColumn_chr_batch {
-                input:
-                    input_tsv = PearsonByAF_chr_batch.correlations,
-                    constant_value = chr,
-                    column_name = "CHROMOSOME",
-                    output_filename = output_basename + "." + chr_label + ".sample_batch_" + pair_batch_index + ".correlations"
-            }
-        }
-    }
-
     if (run_chromosomes) {
         call ConcatenateTsvs as ConcatenateChrSpecificCorrelationTsvs_whole {
             input:
-                input_tsvs = select_all(AddConstantColumn_chr_batch.output_file),
+                input_tsvs = select_all(ConcatenateChrSpecificCorrelationTsvs_batch.output_file),
                 output_filename = output_basename + ".chr_specific_correlations",
                 preemptible = preemptible
         }
@@ -150,9 +167,9 @@ workflow GatkConcordanceValidation {
         File? correlations_whole_genome = ConcatenateWholeGenomeCorrelations_whole.output_file
 
         # one file per interval and sample batch (empty when run_chromosomes is false)
-        Array[File] accuracy_chr = select_all(PearsonByAF_chr_batch.accuracy)
-        Array[File] accuracy_af_chr = select_all(PearsonByAF_chr_batch.accuracy_af)
-        Array[File] gp_calibration_chr = select_all(PearsonByAF_chr_batch.gp_calibration)
+        Array[File] accuracy_chr = flatten(select_all(PearsonByAF_chr_batch.accuracy))
+        Array[File] accuracy_af_chr = flatten(select_all(PearsonByAF_chr_batch.accuracy_af))
+        Array[File] gp_calibration_chr = select_all(flatten(select_all(PearsonByAF_chr_batch.gp_calibration)))
         # one file per sample batch (empty when run_full_genome is false)
         Array[File] accuracy_whole_genome = select_all(PearsonByAF_WholeGenome_batch.accuracy)
         Array[File] accuracy_af_whole_genome = select_all(PearsonByAF_WholeGenome_batch.accuracy_af)
