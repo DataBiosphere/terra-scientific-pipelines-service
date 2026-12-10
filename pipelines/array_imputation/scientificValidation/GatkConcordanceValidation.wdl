@@ -2,6 +2,8 @@ version 1.0
 
 workflow GatkConcordanceValidation {
     input {
+        # Each entry is passed to -L, so it may be a whole contig ("chr20") or an interval ("chrX:2781480-5000000").
+        # Use an interval when the eval VCF covers only part of a contig, so that only the imputed region is scored.
         Array[String] chromosomes = ["chr1", "chr2", "chr3", "chr4", "chr5", "chr6", "chr7", "chr8", "chr9", "chr10",
                                     "chr11", "chr12", "chr13", "chr14", "chr15", "chr16", "chr17", "chr18",
                                     "chr19", "chr20", "chr21", "chr22"]
@@ -23,6 +25,10 @@ workflow GatkConcordanceValidation {
 
         Boolean run_full_genome = true
         Boolean run_chromosomes = true
+
+        # GP calibration reads three genotype probabilities per sample. Set to false if the eval VCF has
+        # haploid genotypes with two-value GP (chrX nonPAR males) and the tool rejects them.
+        Boolean output_gp_calibration = true
 
         Int preemptible = 0
     }
@@ -52,6 +58,7 @@ workflow GatkConcordanceValidation {
         File batch_eval_vcf = select_first([SelectEvalVcfBatch.output_vcf, eval_vcf])
         File batch_eval_vcf_index = select_first([SelectEvalVcfBatch.output_vcf_index, eval_vcf_index])
 
+<<<<<<< Updated upstream
         if (run_chromosomes) {
             scatter(chr in chromosomes) {
                 call PearsonCorrelationByAF as PearsonByAF_chr_batch {
@@ -87,11 +94,15 @@ workflow GatkConcordanceValidation {
             }
         }
 
+=======
+>>>>>>> Stashed changes
         if (run_full_genome) {
             call PearsonCorrelationByAF as PearsonByAF_WholeGenome_batch {
                 input:
                     evalVcf = batch_eval_vcf,
                     evalVcfIndex = batch_eval_vcf_index,
+<<<<<<< Updated upstream
+=======
                     af_resource = af_annotation_vcf,
                     af_resource_index = af_annotation_vcf_index,
                     sample_to_ancestry_af_annotation = sample_to_ancestry_af_annotation,
@@ -101,6 +112,7 @@ workflow GatkConcordanceValidation {
                     n_bins = n_bins,
                     sample_mapping = sample_mapping,
                     right_edge_first_bin = right_edge_first_bin,
+                    output_gp_calibration = output_gp_calibration,
                     preemptible = preemptible
             }
 
@@ -114,10 +126,69 @@ workflow GatkConcordanceValidation {
         }
     }
 
+    # One flat scatter over every (sample batch, interval) pair, in place of a scatter over intervals nested inside
+    # the scatter over batches. Cromwell runs a scatter nested in a scatter as a sub-workflow, and an optional
+    # workflow input that was left unset (n_bins, right_edge_first_bin, sample_mapping) cannot be passed into it:
+    # the run fails with "Failed to lookup input value for required input n_bins".
+    Array[Pair[Int, String]] batch_chr_pairs = cross(range(num_sample_batches), chromosomes)
+
+    scatter (batch_chr in batch_chr_pairs) {
+        if (run_chromosomes) {
+            Int pair_batch_index = batch_chr.left
+            String chr = batch_chr.right
+            # "chrX:2781480-5000000" -> "chrX_2781480_5000000", for file names
+            String chr_label = sub(chr, "[:-]", "_")
+
+            call PearsonCorrelationByAF as PearsonByAF_chr_batch {
+                input:
+                    evalVcf = batch_eval_vcf[pair_batch_index],
+                    evalVcfIndex = batch_eval_vcf_index[pair_batch_index],
+>>>>>>> Stashed changes
+                    af_resource = af_annotation_vcf,
+                    af_resource_index = af_annotation_vcf_index,
+                    sample_to_ancestry_af_annotation = sample_to_ancestry_af_annotation,
+                    truthVcf = truth_vcf,
+                    truthVcfIndex = truth_vcf_index,
+<<<<<<< Updated upstream
+                    output_basename = output_basename + ".sample_batch_" + batch_index,
+=======
+                    intervals = chr,
+                    output_basename = output_basename + "." + chr_label + ".sample_batch_" + pair_batch_index,
+>>>>>>> Stashed changes
+                    n_bins = n_bins,
+                    sample_mapping = sample_mapping,
+                    right_edge_first_bin = right_edge_first_bin,
+                    output_gp_calibration = output_gp_calibration,
+                    preemptible = preemptible
+            }
+
+<<<<<<< Updated upstream
+            call AddConstantColumn as AddConstantColumn_whole_genome_batch {
+                input:
+                    input_tsv = PearsonByAF_WholeGenome_batch.correlations,
+                    constant_value = "WholeGenome",
+                    column_name = "CHROMOSOME",
+                    output_filename = output_basename + ".sample_batch_" + batch_index + ".whole_genome_correlations"
+=======
+            call AddConstantColumn as AddConstantColumn_chr_batch {
+                input:
+                    input_tsv = PearsonByAF_chr_batch.correlations,
+                    constant_value = chr,
+                    column_name = "CHROMOSOME",
+                    output_filename = output_basename + "." + chr_label + ".sample_batch_" + pair_batch_index + ".correlations"
+>>>>>>> Stashed changes
+            }
+        }
+    }
+
     if (run_chromosomes) {
         call ConcatenateTsvs as ConcatenateChrSpecificCorrelationTsvs_whole {
             input:
+<<<<<<< Updated upstream
                 input_tsvs = select_all(ConcatenateChrSpecificCorrelationTsvs_batch.output_file),
+=======
+                input_tsvs = select_all(AddConstantColumn_chr_batch.output_file),
+>>>>>>> Stashed changes
                 output_filename = output_basename + ".chr_specific_correlations",
                 preemptible = preemptible
         }
@@ -135,6 +206,18 @@ workflow GatkConcordanceValidation {
     output {
         File? correlations_chr_concatenated = ConcatenateChrSpecificCorrelationTsvs_whole.output_file
         File? correlations_whole_genome = ConcatenateWholeGenomeCorrelations_whole.output_file
+<<<<<<< Updated upstream
+=======
+
+        # one file per interval and sample batch (empty when run_chromosomes is false)
+        Array[File] accuracy_chr = select_all(PearsonByAF_chr_batch.accuracy)
+        Array[File] accuracy_af_chr = select_all(PearsonByAF_chr_batch.accuracy_af)
+        Array[File] gp_calibration_chr = select_all(PearsonByAF_chr_batch.gp_calibration)
+        # one file per sample batch (empty when run_full_genome is false)
+        Array[File] accuracy_whole_genome = select_all(PearsonByAF_WholeGenome_batch.accuracy)
+        Array[File] accuracy_af_whole_genome = select_all(PearsonByAF_WholeGenome_batch.accuracy_af)
+        Array[File] gp_calibration_whole_genome = select_all(PearsonByAF_WholeGenome_batch.gp_calibration)
+>>>>>>> Stashed changes
     }
 }
 
@@ -185,10 +268,16 @@ task PearsonCorrelationByAF {
         Float? right_edge_first_bin
         Float? min_af_for_accuracy_metrics
         Int? n_calibration_bins
+        Boolean output_gp_calibration = true
         Int mem_gb = 6
         Int preemptible = 0
     }
 
+<<<<<<< Updated upstream
+=======
+    String gp_calibration_arg = if output_gp_calibration then "--output-gp-calibration " + output_basename + ".gp_calibration.tsv" else ""
+
+>>>>>>> Stashed changes
     Int disk_size = ceil((2 * size(evalVcf, "GB")) + size([truthVcf, af_resource, sample_to_ancestry_af_annotation], "GB") + 20)
 
     command <<<
@@ -209,7 +298,7 @@ task PearsonCorrelationByAF {
         ~{"-first-bin-right-edge " + right_edge_first_bin} \
         ~{"--min-af-for-accuracy-metrics " + min_af_for_accuracy_metrics} \
         --allow-differing-ploidies \
-        --output-gp-calibration ~{output_basename}.gp_calibration.tsv \
+        ~{gp_calibration_arg} \
         ~{"--n-calibration-bins " + n_calibration_bins} \
         --output-accuracy-af ~{output_basename}.accuracy_af.tsv
     >>>
@@ -226,7 +315,7 @@ task PearsonCorrelationByAF {
         File correlations = "~{output_basename}.correlations.tsv"
         File accuracy = "~{output_basename}.accuracy.tsv"
         File accuracy_af = "~{output_basename}.accuracy_af.tsv"
-        File gp_calibration = "~{output_basename}.gp_calibration.tsv"
+        File? gp_calibration = "~{output_basename}.gp_calibration.tsv"
     }
 }
 
