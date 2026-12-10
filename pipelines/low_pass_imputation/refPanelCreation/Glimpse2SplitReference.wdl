@@ -42,7 +42,7 @@ workflow Glimpse2SplitReference {
         String? glimpse_split_reference_memory_override_json_string
 
         # New docker same as old but with bcftools v1.21 instead of v1.16
-        String docker = "us.gcr.io/broad-dsde-methods/updated_glimpse_docker:v1.0"
+        String docker = "us.gcr.io/broad-dsde-methods/jsotobroad/glimpse3:557b9d7945015e1b1a7492a7d98b277367651263"
     }
 
     String generate_chunk_memory_override_json_string_defined = select_first([generate_chunk_memory_override_json_string, '{"empty": "empty"}'])
@@ -428,13 +428,14 @@ task GlimpseSplitReferenceTask {
 
         mkdir -p reference_output_dir
 
-        /bin/GLIMPSE2_split_reference \
+        /app/split_reference/bin/GLIMPSE2_split_reference \
             --threads ${NPROC} \
             --reference ~{reference_panel} \
             --map ~{genetic_map} \
             --input-region ${IN_INTERVAL} \
             --output-region ${OUT_INTERVAL} \
             --output reference_output_dir/reference_panel_contigindex_${CONTIGINDEX}_chunkindex_${CHUNKINDEX} \
+            --mupbwt \
             ~{keep_monomorphic_ref_sites_string} \
             ~{"--seed " + seed}
     >>>
@@ -449,5 +450,6 @@ task GlimpseSplitReferenceTask {
 
     output {
         Array[File] split_reference_chunks = glob("reference_output_dir/*.bin")
+        Array[File] ser_files = glob("reference_output_dir/*.ser")
     }
 }
