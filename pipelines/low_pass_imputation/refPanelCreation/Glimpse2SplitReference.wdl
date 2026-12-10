@@ -153,6 +153,7 @@ workflow Glimpse2SplitReference {
 
     output {
         Array[File] reference_chunks = flatten(GlimpseSplitReferenceTask.split_reference_chunks)
+        Array[File] ser_files = flatten(GlimpseSplitReferenceTask.ser_files)
     }
 }
 
