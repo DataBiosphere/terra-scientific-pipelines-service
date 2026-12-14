@@ -3,7 +3,7 @@ import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 buildscript {
     dependencies {
-        classpath("org.liquibase:liquibase-core:5.0.4")
+        classpath("org.liquibase:liquibase-core:5.0.5")
     }
 }
 
@@ -20,7 +20,7 @@ plugins {
     id 'org.openapi.generator'
     id 'org.springframework.boot'
     id 'io.spring.dependency-management'
-    id 'com.gorylenko.gradle-git-properties' version '4.0.1'
+    id 'com.gorylenko.gradle-git-properties' version '4.0.2'
     id 'jacoco'
 }
 
@@ -133,7 +133,7 @@ dependencies {
     implementation 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:2.34.0'
 
     // gcs
-    implementation platform('com.google.cloud:libraries-bom:26.94.0')
+    implementation platform('com.google.cloud:libraries-bom:26.95.0')
     implementation 'com.google.cloud:google-cloud-storage'
     implementation 'com.google.cloud:google-cloud-pubsub'
 
@@ -146,7 +146,7 @@ dependencies {
     implementation 'io.micrometer:micrometer-registry-prometheus'
 
     // sentry
-    implementation 'io.sentry:sentry:8.67.0'
+    implementation 'io.sentry:sentry:8.68.0'
 
     // jersey hk2 for dependency injection
     implementation 'org.glassfish.jersey.inject:jersey-hk2'
