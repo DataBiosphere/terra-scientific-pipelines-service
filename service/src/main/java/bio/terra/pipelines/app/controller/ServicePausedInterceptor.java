@@ -42,7 +42,7 @@ public class ServicePausedInterceptor implements HandlerInterceptor {
 
   /** Message returned in the 503 body while paused. */
   public static final String SERVICE_PAUSED_MESSAGE =
-      "Teaspoons is temporarily paused and is not accepting new pipeline runs. "
+      "The service is temporarily paused and is not accepting new pipeline runs. "
           + "Your request had no effect. Please try again later.";
 
   private final PauseService pauseService;

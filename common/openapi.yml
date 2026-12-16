@@ -53,7 +53,7 @@ paths:
 
   /api/admin/v1/pause:
     get:
-      summary: Get the current paused state of Teaspoons and the time it was last updated.
+      summary: Get the current paused state of the service and the time it was last updated.
       tags: [ admin ]
       operationId: getPauseState
       responses:
@@ -68,7 +68,7 @@ paths:
         500:
           $ref: '#/components/responses/ServerError'
     patch:
-      summary: Update the paused state of Teaspoons to true or false.
+      summary: Update the paused state of the service to true or false.
       tags: [ admin ]
       operationId: updatePauseState
       requestBody:
@@ -696,9 +696,9 @@ components:
             $ref: '#/components/schemas/ErrorReport'
     ServiceUnavailable:
       description: |
-        Service unavailable. Teaspoons is paused and is not accepting new pipeline runs; the
+        Service unavailable. The service is paused and is not accepting new pipeline runs; the
         response body has errorType SERVICE_PAUSED. The request had no effect and may be retried
-        later. A 503 without that errorType did not come from Teaspoons itself (for example, it
+        later. A 503 without that errorType did not come from the service itself (for example, it
         came from the load balancer).
       content:
         application/json:
@@ -732,7 +732,7 @@ components:
             clients may need to tell apart from a generic response with the same status code.
             Deliberately an open string rather than an enum, so that new values can be added
             without breaking strictly-validating clients. Known values:
-              * `SERVICE_PAUSED` - returned with a 503 when Teaspoons is paused and is not
+              * `SERVICE_PAUSED` - returned with a 503 when the service is paused and is not
                 accepting new pipeline runs. The request had no effect and may be retried later.
 
     VersionProperties:
@@ -869,13 +869,13 @@ components:
 
     AdminPauseStateResponse:
       description: |
-        Current paused state of Teaspoons and the time it was last updated.
+        Current paused state of the service and the time it was last updated.
       type: object
       required: [ paused, updated ]
       properties:
         paused:
           type: boolean
-          description: Whether Teaspoons is currently paused.
+          description: Whether the service is currently paused.
         updated:
           type: string
           format: string
@@ -1620,13 +1620,13 @@ components:
 
     UpdatePauseStateRequestBody:
       description: |
-        json object containing the paused state to set for Teaspoons
+        json object containing the paused state to set for the service
       type: object
       required: [ paused ]
       properties:
         paused:
           type: boolean
-          description: true to pause Teaspoons, false to resume it.
+          description: true to pause the service, false to resume it.
 
     UpdatePipelineRequestBody:
       description: |
