@@ -42,8 +42,7 @@ public class ServicePausedInterceptor implements HandlerInterceptor {
 
   /** Message returned in the 503 body while paused. */
   public static final String SERVICE_PAUSED_MESSAGE =
-      "The service is temporarily paused and is not accepting new pipeline runs. "
-          + "Your request had no effect. Please try again later.";
+      "The service is temporarily paused and is not accepting new jobs. Please try again later.";
 
   private final PauseService pauseService;
   private final ObjectMapper objectMapper;
