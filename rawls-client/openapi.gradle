@@ -18,12 +18,12 @@ dependencies {
 def artifactGroup = "${group}.rawls"
 def rawlsCommit = "0ee920692b3c2173ed667e7219cecb0cc222a12a"
 def cachedRawlsYaml =
-        layout.buildDirectory.file("rawls-api-docs-${rawlsCommit}.yaml")
+        layout.projectDirectory.file("rawls-api-docs-${rawlsCommit}.yaml")
 
 task downloadRawlsYaml(type: Download) {
     // this is pinned to a specific commit for reproducible client generation
     src "https://raw.githubusercontent.com/broadinstitute/rawls/${rawlsCommit}/core/src/main/resources/swagger/api-docs.yaml"
-    dest cachedRawlsYaml.get().asFile
+    dest cachedRawlsYaml.asFile
     onlyIfModified true
     useETag true
     overwrite false
