@@ -52,9 +52,29 @@ public class ServicePausedInterceptor implements HandlerInterceptor {
     this.objectMapper = objectMapper;
   }
 
+  /**
+   * Decides whether this request may proceed.
+   *
+   * <p>The returned boolean is Spring's go / no-go signal for the rest of the execution chain, not
+   * just for the handler method:
+   *
+   * <ul>
+   *   <li>{@code true} - carry on. Any remaining interceptors run, then the controller method. This
+   *       interceptor is mapped to {@code /**}, so this is the answer for every request that is not
+   *       both gated and paused, which is almost all of them.
+   *   <li>{@code false} - stop here. The controller method never runs, and neither does {@code
+   *       postHandle}. Crucially, Spring then considers the response finished and writes nothing
+   *       more, so returning {@code false} obliges us to have already written a complete response.
+   *       That is why the 503 status, content type and body are all set below before returning.
+   * </ul>
+   *
+   * @param handler the matched handler, a {@link HandlerMethod} for a controller endpoint
+   * @return true to run the handler, false to reject the request with the 503 written here
+   */
   @Override
   public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
       throws Exception {
+    // not a gated endpoint, or not paused: let it through untouched
     if (!isGated(handler) || !isPausedFailingOpen()) {
       return true;
     }
@@ -77,6 +97,8 @@ public class ServicePausedInterceptor implements HandlerInterceptor {
     // Content-Type, matching the application/json the controllers return
     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
     response.getOutputStream().write(objectMapper.writeValueAsBytes(errorReport));
+
+    // the response is complete, so stop the chain: the controller method never runs
     return false;
   }
 
