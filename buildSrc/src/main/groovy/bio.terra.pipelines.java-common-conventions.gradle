@@ -42,6 +42,9 @@ configurations.configureEach {
     // Excluding it also drops its transitive old logback-classic. Applied per-configuration because
     // TCL is declared in more than one project.
     exclude group: 'ch.qos.logback.contrib', module: 'logback-json-classic'
+
+    // Teaspoons sources do not reference Bouncy Castle; omit its transitive artifacts from Java modules.
+    exclude group: 'org.bouncycastle'
 }
 
 dependencies {
