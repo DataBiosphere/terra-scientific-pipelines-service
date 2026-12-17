@@ -49,3 +49,6 @@ pipelines:
   sentry:
     dsn: https://public@sentry.example.com/1
     env: doesntmatter
+
+  service-state:
+    cache-ttl-seconds: 3
