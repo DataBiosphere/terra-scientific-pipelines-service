@@ -42,7 +42,7 @@ public class ServicePausedInterceptor implements HandlerInterceptor {
 
   /** Message returned in the 503 body while paused. */
   public static final String SERVICE_PAUSED_MESSAGE =
-      "The service is temporarily paused and is not accepting new jobs. Please try again later.";
+      "The service is temporarily not accepting new jobs. Please try again later.";
 
   private final PauseService pauseService;
   private final ObjectMapper objectMapper;
@@ -54,19 +54,6 @@ public class ServicePausedInterceptor implements HandlerInterceptor {
 
   /**
    * Decides whether this request may proceed.
-   *
-   * <p>The returned boolean is Spring's go / no-go signal for the rest of the execution chain, not
-   * just for the handler method:
-   *
-   * <ul>
-   *   <li>{@code true} - carry on. Any remaining interceptors run, then the controller method. This
-   *       interceptor is mapped to {@code /**}, so this is the answer for every request that is not
-   *       both gated and paused, which is almost all of them.
-   *   <li>{@code false} - stop here. The controller method never runs, and neither does {@code
-   *       postHandle}. Crucially, Spring then considers the response finished and writes nothing
-   *       more, so returning {@code false} obliges us to have already written a complete response.
-   *       That is why the 503 status, content type and body are all set below before returning.
-   * </ul>
    *
    * @param handler the matched handler, a {@link HandlerMethod} for a controller endpoint
    * @return true to run the handler, false to reject the request with the 503 written here
