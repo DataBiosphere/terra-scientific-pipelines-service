@@ -24,6 +24,7 @@
 - Notifications (`service/src/main/java/bio/terra/pipelines/notifications/NotificationService.java`): publishes Pub/Sub messages for Thurloe-backed emails using templates in `notification-templates/`.
 
 ## Repo-specific coding conventions
+- "Teaspoons" is an internal name only. Never use it in anything a user sees: API error messages and other response bodies, `common/openapi.yml` summaries and descriptions (these render in the public Swagger UI at `/docs` and in the generated client docstrings), notification templates, and UI copy. Say "the service" instead. Internal uses are fine: log messages, Javadoc, comments, class and variable names, and this repo's own docs.
 - Flight versioning is strict: breaking Flight changes require new dated package `vYYYYMMDD`; keep old versions until no flights are in progress (`service/src/main/java/bio/terra/pipelines/stairway/flights/README.md`).
 - New pipelines must be wired in multiple places: `PipelinesEnum`, `pipelines-config.yml`, DB seed/config rows, and `PipelineRunsService.startPipelineRun` switch.
 - Keep generated sources out of manual edits (`service/build/openapi-code`, `client/build/openapi-code`, `rawls-client/build/openapi-code`, `python-client/generated`). Edit `common/openapi.yml` or generator configs instead.

@@ -116,6 +116,7 @@ public class PipelineRunsApiController implements PipelineRunsApi {
    *     uploading file inputs
    */
   @Override
+  @GatedWhenPaused
   public ResponseEntity<ApiPreparePipelineRunResponseV2> preparePipelineRunV3(
       @RequestBody ApiPreparePipelineRunRequestBodyV2 body) {
     final SamUser authedUser = getAuthenticatedInfo();
@@ -174,6 +175,7 @@ public class PipelineRunsApiController implements PipelineRunsApi {
    *     and result URL. The response also includes an error report if the job failed.
    */
   @Override
+  @GatedWhenPaused
   public ResponseEntity<ApiAsyncPipelineRunResponseV2> startPipelineRun(
       @RequestBody ApiStartPipelineRunRequestBody body) {
     final SamUser authedUser = getAuthenticatedInfo();
