@@ -7,7 +7,7 @@ plugins {
     // Version centralized in settings.gradle pluginManagement; isolated classloader keeps codegen
     // Jackson off the pinned buildSrc classpath (see buildSrc/build.gradle).
     id 'org.openapi.generator'
-    id 'com.google.cloud.artifactregistry.gradle-plugin' version '2.2.5' apply false
+    id 'com.google.cloud.artifactregistry.gradle-plugin' version '2.2.6' apply false
 }
 
 // Only apply the Artifact Registry plugin if a publish-related task is being run. This avoids requiring gcloud to be
