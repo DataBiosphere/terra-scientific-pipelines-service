@@ -1,7 +1,9 @@
 package bio.terra.pipelines.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -9,34 +11,56 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import bio.terra.common.exception.BadRequestException;
 import bio.terra.pipelines.app.components.TemplateResolvers;
 import bio.terra.pipelines.app.configuration.internal.OidcConfiguration;
+import bio.terra.pipelines.app.configuration.internal.PipelinesSpringConfiguration;
 import bio.terra.pipelines.app.controller.GlobalExceptionHandler;
 import bio.terra.pipelines.app.controller.PublicApiController;
 import bio.terra.pipelines.generated.model.ApiVersionProperties;
+import bio.terra.pipelines.service.PauseService;
 import bio.terra.pipelines.service.StatusService;
 import bio.terra.pipelines.testutils.BaseTest;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 @ExtendWith(SpringExtension.class)
 @ContextConfiguration(
-    classes = {PublicApiController.class, TemplateResolvers.class, GlobalExceptionHandler.class})
+    classes = {
+      PublicApiController.class,
+      TemplateResolvers.class,
+      GlobalExceptionHandler.class,
+      PublicApiControllerTest.TestJacksonConfiguration.class
+    })
 @WebMvcTest
 class PublicApiControllerTest extends BaseTest {
 
   @Autowired private MockMvc mockMvc;
+  @Autowired private ObjectMapper objectMapper;
 
   @MockitoBean private ApiVersionProperties versionProperties;
   @MockitoBean private StatusService statusService;
+  @MockitoBean private PauseService pauseService;
   @MockitoBean private OidcConfiguration oidcConfiguration;
+
+  @TestConfiguration
+  static class TestJacksonConfiguration {
+    @Bean
+    ObjectMapper objectMapper() {
+      return new PipelinesSpringConfiguration().objectMapper();
+    }
+  }
 
   @BeforeEach
   void setup() {
@@ -48,13 +72,41 @@ class PublicApiControllerTest extends BaseTest {
   @Test
   void testStatus() throws Exception {
     when(statusService.getCurrentStatus()).thenReturn(true);
-    this.mockMvc.perform(get("/status")).andExpect(status().isOk());
+    for (boolean paused : new boolean[] {false, true}) {
+      when(pauseService.isPaused()).thenReturn(paused);
+      this.mockMvc
+          .perform(get("/status"))
+          .andExpect(status().isOk())
+          .andExpect(content().contentTypeCompatibleWith("application/json"))
+          .andExpect(jsonPath("$.paused").value(paused));
+    }
   }
 
   @Test
   void testStatusNotOk() throws Exception {
     when(statusService.getCurrentStatus()).thenReturn(false);
-    this.mockMvc.perform(get("/status")).andExpect(status().isServiceUnavailable());
+    this.mockMvc
+        .perform(get("/status"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(content().string(""));
+    verifyNoInteractions(pauseService);
+  }
+
+  @Test
+  void testStatusWhenPauseStateCannotBeRead() throws Exception {
+    when(statusService.getCurrentStatus()).thenReturn(true);
+    when(pauseService.isPaused())
+        .thenThrow(new DataAccessResourceFailureException("database down"));
+    this.mockMvc
+        .perform(get("/status"))
+        .andExpect(status().isOk())
+        .andExpect(content().contentTypeCompatibleWith("application/json"))
+        .andExpect(content().json("{}", JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void testStatusSerializationDoesNotChangeOtherModels() throws Exception {
+    assertEquals("{}", objectMapper.writeValueAsString(new ApiVersionProperties()));
   }
 
   @Test

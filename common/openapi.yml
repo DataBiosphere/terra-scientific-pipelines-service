@@ -488,16 +488,23 @@ paths:
   /status:
     get:
       summary: Check status of the service.
+      description: |
+        Health and pause state are independent: a paused service can still be healthy. The pause
+        state is cached briefly and may lag behind an update made on another instance.
       tags: [ public ]
       operationId: getStatus
       security: [ ]
       responses:
         200:
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
         500:
           $ref: '#/components/responses/ServerError'
         503:
-          description: Service unavailable
+          description: Service unavailable.
 
   /version:
     get:
@@ -765,6 +772,13 @@ components:
                 type: array
                 items:
                   type: string
+
+    StatusResponse:
+      type: object
+      properties:
+        paused:
+          type: boolean
+          description: Whether the service is paused. Omitted if the pause state could not be read.
 
     # Async API schemas
     JobReport:
