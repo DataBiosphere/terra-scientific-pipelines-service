@@ -4,15 +4,20 @@ import bio.terra.common.exception.BadRequestException;
 import bio.terra.common.exception.InternalServerErrorException;
 import bio.terra.pipelines.app.configuration.internal.OidcConfiguration;
 import bio.terra.pipelines.generated.api.PublicApi;
+import bio.terra.pipelines.generated.model.ApiStatusResponse;
 import bio.terra.pipelines.generated.model.ApiVersionProperties;
+import bio.terra.pipelines.service.PauseService;
 import bio.terra.pipelines.service.StatusService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -22,17 +27,22 @@ import org.springframework.web.bind.annotation.GetMapping;
 
 @Controller
 public class PublicApiController implements PublicApi {
+  private static final Logger logger = LoggerFactory.getLogger(PublicApiController.class);
+
   private final ApiVersionProperties versionProperties;
   private final StatusService statusService;
+  private final PauseService pauseService;
   private final OidcConfiguration oidcConfiguration;
 
   @Autowired
   public PublicApiController(
       ApiVersionProperties versionProperties,
       StatusService statusService,
+      PauseService pauseService,
       OidcConfiguration oidcConfiguration) {
     this.versionProperties = versionProperties;
     this.statusService = statusService;
+    this.pauseService = pauseService;
     this.oidcConfiguration = oidcConfiguration;
     new ApiVersionProperties()
         .build(versionProperties.getBuild())
@@ -64,9 +74,16 @@ public class PublicApiController implements PublicApi {
   }
 
   @Override
-  public ResponseEntity<Void> getStatus() {
-    return new ResponseEntity<>(
-        statusService.getCurrentStatus() ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
+  public ResponseEntity<ApiStatusResponse> getStatus() {
+    if (!statusService.getCurrentStatus()) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+    }
+    try {
+      return ResponseEntity.ok(new ApiStatusResponse().paused(pauseService.isPaused()));
+    } catch (DataAccessException e) {
+      logger.warn("Unable to read the service pause state", e);
+      return ResponseEntity.ok(new ApiStatusResponse());
+    }
   }
 
   @Override
